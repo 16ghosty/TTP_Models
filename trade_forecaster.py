@@ -1,103 +1,147 @@
-
+# Import necessary libraries
 import pandas as pd
 from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+from sklearn.impute import SimpleImputer
 from lightgbm import LGBMRegressor
+from sklearn.metrics import mean_squared_error, r2_score
+import joblib
 import numpy as np
 
-def forecast_trade_value(country, hts_code):
+def train_trade_forecaster_model(df, numerical_features, categorical_features, target_column='valueOfGoodsItemCIFUSD', model_filename='trade_forecaster_model.joblib'):
     """
-    Forecasts trade value for a given country and HTS code.
+    Trains a regression model to predict the value of goods (CIF USD) based on 
+    the augmented dataset.
 
     Args:
-        country (str): The country to forecast for.
-        hts_code (str): The HTS code to forecast for.
+        df (pd.DataFrame): The augmented DataFrame with Level 1 predictions.
+        numerical_features (list): List of numerical feature column names.
+        categorical_features (list): List of categorical feature column names.
+        target_column (str): The name of the target variable column.
+        model_filename (str): The filename to save the trained model to.
+
+    Returns:
+        A trained scikit-learn pipeline model.
     """
-    try:
-        # Load the datasets
-        df_tariffs = pd.read_csv('Cleaned_Final_Tariffs.csv')
-        df_trade = pd.read_csv('Trade_data_union.csv')
+    print("--- Training Level 2 Trade Forecaster Model ---")
 
-        # Clean and preprocess data
-        df_tariffs['MFN_Ad_Valorem_Rate'] = df_tariffs['MFN_Ad_Valorem_Rate'].fillna(0)
-        df_tariffs['MFN_Text_Rate'] = df_tariffs['MFN_Text_Rate'].fillna('Not Applicable')
-        df_tariffs['Special_Rate_Description'] = df_tariffs['Special_Rate_Description'].fillna('Not Applicable')
-        df_tariffs['Effective_Date'] = pd.to_datetime(df_tariffs['Effective_Date'])
-        df_tariffs['Expiration_Date'] = pd.to_datetime(df_tariffs['Expiration_Date'])
-        df_tariffs['HSCode'] = df_tariffs['HSCode'].astype('int64')
+    # --- Feature Engineering ---
+    # Extract date features from the shipment date
+    if 'shpmtDate' in df.columns:
+        df['shpmtDate'] = pd.to_datetime(df['shpmtDate'])
+        df['Year'] = df['shpmtDate'].dt.year
+        df['Month'] = df['shpmtDate'].dt.month
+        df['Day'] = df['shpmtDate'].dt.day
+        # Add the new date features to the numerical features list
+        numerical_features.extend(['Year', 'Month', 'Day'])
+    else:
+        print("Warning: 'shpmtDate' column not found. Skipping date feature engineering.")
 
-        percentile_99 = df_trade['Customs Value'].quantile(0.99)
-        df_trade_cleaned = df_trade[df_trade['Customs Value'] <= percentile_99].copy()
+    # Drop rows where target is missing
+    df.dropna(subset=[target_column], inplace=True)
 
-        # Filter data for the given country and HTS code
-        df_tariffs_filtered = df_tariffs[df_tariffs['Trade_Agreement'] == country.upper()].copy()
-        df_trade_filtered = df_trade_cleaned[(df_trade_cleaned['Country'] == country) & (df_trade_cleaned['HTS Number'] == int(hts_code))].copy()
+    features = numerical_features + categorical_features
+    X = df[features]
+    y = df[target_column]
 
-        if df_trade_filtered.empty:
-            print(f"No trade data found for country '{country}' and HTS code '{hts_code}'.")
-            return
+    print(f"Dataset shape: {X.shape}")
 
-        # Merge the datasets
-        df_merged = pd.merge(df_trade_filtered, df_tariffs_filtered, how='left', left_on='HTS Number', right_on='HSCode')
+    # Split data into training and testing sets
+    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
 
-        # Feature Engineering
-        df_merged['Date'] = pd.to_datetime(df_merged['Year'].astype(str))
-        df_merged['Month'] = df_merged['Date'].dt.month
-        df_merged['Day'] = df_merged['Date'].dt.day
-        df_merged['Has_Active_Tariff'] = (df_merged['Status'] == 'Active').astype(int)
-        df_merged['Customs_Value_x_MFN_Rate'] = df_merged['Customs Value'] * df_merged['MFN_Ad_Valorem_Rate']
-        df_merged['Customs_Value_x_Special_Rate'] = df_merged['Customs Value'] * df_merged['Special_Ad_Valorem_Rate']
+    # --- Create Preprocessing Pipelines ---
+    numerical_transformer = Pipeline(steps=[
+        ('imputer', SimpleImputer(strategy='median')),
+        ('scaler', StandardScaler())
+    ])
 
-        # Prepare data for modeling
-        features = ['Year', 'HTS Number', 'MFN_Ad_Valorem_Rate', 'Special_Ad_Valorem_Rate', 'Month', 'Day', 'Has_Active_Tariff', 'Customs_Value_x_MFN_Rate', 'Customs_Value_x_Special_Rate']
-        target = 'Customs Value'
+    categorical_transformer = Pipeline(steps=[
+        ('imputer', SimpleImputer(strategy='most_frequent')),
+        ('onehot', OneHotEncoder(handle_unknown='ignore', sparse_output=False))
+    ])
 
-        df_merged = df_merged.dropna(subset=features)
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ('num', numerical_transformer, numerical_features),
+            ('cat', categorical_transformer, categorical_features)
+        ],
+        remainder='passthrough'
+    )
 
-        X = df_merged[features]
-        y = df_merged[target]
+    # --- Model Training Pipeline ---
+    model_pipeline = Pipeline(steps=[
+        ('preprocessor', preprocessor),
+        ('regressor', LGBMRegressor(random_state=42))
+    ])
 
-        if len(X) < 2:
-            print(f"Not enough data to train a model for country '{country}' and HTS code '{hts_code}'.")
-            return
+    print("\nTraining the LightGBM regression model...")
+    model_pipeline.fit(X_train, y_train)
 
-        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+    # --- Evaluation ---
+    print("\nEvaluating the model on the test set...")
+    y_pred = model_pipeline.predict(X_test)
 
-        # Train the LightGBM model
-        model = LGBMRegressor(random_state=42)
-        model.fit(X_train, y_train)
+    mse = mean_squared_error(y_test, y_pred)
+    r2 = r2_score(y_test, y_pred)
 
-        # Create a future dataframe for prediction
-        last_year = df_merged['Year'].max()
-        future_years = [last_year + i for i in range(1, 6)]
-        future_data = pd.DataFrame({
-            'Year': future_years,
-            'HTS Number': int(hts_code),
-            'MFN_Ad_Valorem_Rate': df_merged['MFN_Ad_Valorem_Rate'].mean(),
-            'Special_Ad_Valorem_Rate': df_merged['Special_Ad_Valorem_Rate'].mean(),
-            'Month': 1,
-            'Day': 1,
-            'Has_Active_Tariff': 1,
-            'Customs_Value_x_MFN_Rate': 0, # Placeholder
-            'Customs_Value_x_Special_Rate': 0 # Placeholder
-        })
-        future_data['Customs_Value_x_MFN_Rate'] = future_data['MFN_Ad_Valorem_Rate'] * 1 # Placeholder for customs value
-        future_data['Customs_Value_x_Special_Rate'] = future_data['Special_Ad_Valorem_Rate'] * 1 # Placeholder for customs value
+    print("\nRegression Model Evaluation:")
+    print(f"Mean Squared Error (MSE): {mse:.2f}")
+    print(f"R-squared (R²): {r2:.2f}")
+    
+    # Save the trained model
+    joblib.dump(model_pipeline, model_filename)
+    print(f"Trained model saved to {model_filename}")
 
+    return model_pipeline
 
-        # Make predictions
-        predictions = model.predict(future_data[features])
-
-        # Print the forecast
-        print(f"\nForecast for HTS code {hts_code} in {country}:")
-        for year, prediction in zip(future_years, predictions):
-            print(f"  Year {year}: ${prediction:,.2f}")
-
-    except FileNotFoundError as e:
-        print(f"Error: {e}. Please make sure the required CSV files are in the same directory.")
-    except Exception as e:
-        print(f"An error occurred: {e}")
 
 if __name__ == '__main__':
-    country_input = input("Enter the country name (e.g., Mexico): ")
-    hts_code_input = input("Enter the HTS code (e.g., 84072900): ")
-    forecast_trade_value(country_input, hts_code_input)
+    # This block is for testing the refactored function independently.
+    # .venv/bin/pip install lightgbm
+    
+    print("--- Starting Test Run for trade_forecaster.py ---")
+    
+    # 1. Load the augmented data created by train_pipeline.py
+    try:
+        augmented_df = pd.read_csv('augmented_trade_data.csv')
+        print("Loaded augmented data successfully.")
+    except FileNotFoundError:
+        print("Error: augmented_trade_data.csv not found. Please run train_pipeline.py first.")
+        augmented_df = None
+
+    if augmented_df is not None:
+        # 2. Define features for the model
+        # This includes original features, tariff features, and the L1 model predictions
+        numerical_features = [
+            'volumeTEU', 
+            'grossWeightKg', 
+            'shpmtValueMXN', 
+            'shpmtQuantity',
+            'mfn_ad_val_rate'
+        ]
+        
+        categorical_features = [
+            'conCountry', 
+            'shpCountry', 
+            'portOfLading', 
+            'customsRegime', 
+            'shpmtUnit', 
+            'goodsShipped',
+            'predicted_route',           # <-- New L1 prediction feature
+            'predicted_transport_method' # <-- New L1 prediction feature
+        ]
+
+        # 3. Train the model using the refactored function
+        trained_model = train_trade_forecaster_model(
+            df=augmented_df,
+            numerical_features=numerical_features,
+            categorical_features=categorical_features,
+            target_column='valueOfGoodsItemCIFUSD'
+        )
+
+        if trained_model:
+            print("\n--- Test Run Successful: Model training complete. ---")
+        else:
+            print("\n--- Test Run Failed: Model training did not complete successfully. ---")
