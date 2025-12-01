@@ -8,9 +8,11 @@ import numpy as np
 from prepare_data import prepare_data
 from route_prediction_model import train_route_prediction_model
 from transport_method_model import train_transport_method_model
+from trade_forecaster import train_trade_forecaster_model
 
 # --- Configuration ---
 # In a real-world scenario, this would be in a separate config file (e.g., config.yaml)
+
 # Level 1 Model: Route Prediction
 ROUTE_MODEL_FEATURES_NUMERICAL = [
     'volumeTEU', 'grossWeightKg', 'shpmtValueMXN', 'valueOfGoodsItemCIFUSD', 
@@ -33,6 +35,17 @@ TRANSPORT_MODEL_FEATURES_CATEGORICAL = [
 TRANSPORT_MODEL_TARGET = 'transportMethod'
 TRANSPORT_MODEL_FILENAME = 'transport_method_model.joblib'
 
+# Level 2 Model: Trade Forecaster (Regression)
+FORECASTER_MODEL_FEATURES_NUMERICAL = [
+    'volumeTEU', 'grossWeightKg', 'shpmtValueMXN', 'shpmtQuantity', 'mfn_ad_val_rate'
+]
+FORECASTER_MODEL_FEATURES_CATEGORICAL = [
+    'conCountry', 'shpCountry', 'portOfLading', 'customsRegime', 'shpmtUnit', 'goodsShipped',
+    'predicted_route', 'predicted_transport_method'
+]
+FORECASTER_MODEL_TARGET = 'valueOfGoodsItemCIFUSD'
+FORECASTER_MODEL_FILENAME = 'trade_forecaster_model.joblib'
+
 
 def main():
     """Main function to run the entire training pipeline."""
@@ -49,9 +62,8 @@ def main():
     # --- Step 2: Train Level 1 Models ---
     print("\n[Step 2/4] Training Level 1 models (Route and Transport)...")
     
-    # Train Route Prediction Model
     route_model = train_route_prediction_model(
-        df=enriched_df.copy(),  # Use a copy to prevent side effects
+        df=enriched_df.copy(),
         numerical_features=ROUTE_MODEL_FEATURES_NUMERICAL,
         categorical_features=ROUTE_MODEL_FEATURES_CATEGORICAL,
         target_column=ROUTE_MODEL_TARGET,
@@ -62,9 +74,8 @@ def main():
         return
     print("Route prediction model trained successfully.")
 
-    # Train Transport Method Model
     transport_model = train_transport_method_model(
-        df=enriched_df.copy(), # Use a copy to prevent side effects
+        df=enriched_df.copy(),
         numerical_features=TRANSPORT_MODEL_FEATURES_NUMERICAL,
         categorical_features=TRANSPORT_MODEL_FEATURES_CATEGORICAL,
         target_column=TRANSPORT_MODEL_TARGET,
@@ -80,32 +91,35 @@ def main():
     # --- Step 3: Create Augmented Dataset ---
     print("\n[Step 3/4] Creating augmented dataset with Level 1 predictions...")
     
-    # Select the features that were used for training the L1 models
-    route_features = ROUTE_MODEL_FEATURES_NUMERICAL + ROUTE_MODEL_FEATURES_CATEGORICAL
-    transport_features = TRANSPORT_MODEL_FEATURES_NUMERICAL + TRANSPORT_MODEL_FEATURES_CATEGORICAL
+    # It's important to use the original feature lists for prediction
+    route_features_for_pred = ROUTE_MODEL_FEATURES_NUMERICAL + ROUTE_MODEL_FEATURES_CATEGORICAL
+    transport_features_for_pred = TRANSPORT_MODEL_FEATURES_NUMERICAL + TRANSPORT_MODEL_FEATURES_CATEGORICAL
     
-    # Ensure the dataframe for prediction has the same columns in the same order
-    df_for_route_pred = enriched_df[route_features]
-    df_for_transport_pred = enriched_df[transport_features]
+    df_for_route_pred = enriched_df[route_features_for_pred]
+    df_for_transport_pred = enriched_df[transport_features_for_pred]
 
-    # Add predictions as new columns
     enriched_df['predicted_route'] = route_model.predict(df_for_route_pred)
     enriched_df['predicted_transport_method'] = transport_model.predict(df_for_transport_pred)
     
     print("Augmented dataset created with new columns: 'predicted_route', 'predicted_transport_method'")
-    print(enriched_df[['predicted_route', 'predicted_transport_method']].head())
     
-    augmented_dataset_path = 'augmented_trade_data.csv'
-    enriched_df.to_csv(augmented_dataset_path, index=False)
-    print(f"Augmented dataset saved to {augmented_dataset_path}")
-
     # --- Step 4: Train Level 2 Model (Trade Forecaster) ---
     print("\n[Step 4/4] Training Level 2 model (Trade Forecaster)...")
-    # TODO: This step requires refactoring trade_forecaster.py into a function
-    # that accepts the augmented_df and trains the final regression model.
-    print("Placeholder for Level 2 model training.")
     
+    forecaster_model = train_trade_forecaster_model(
+        df=enriched_df.copy(),
+        numerical_features=FORECASTER_MODEL_FEATURES_NUMERICAL,
+        categorical_features=FORECASTER_MODEL_FEATURES_CATEGORICAL,
+        target_column=FORECASTER_MODEL_TARGET,
+        model_filename=FORECASTER_MODEL_FILENAME
+    )
+    if forecaster_model is None:
+        print("Trade forecaster model training failed. Halting pipeline.")
+        return
+    print("Trade forecaster model trained successfully.")
+
     print("\n--- Full Model Training Pipeline Complete ---")
+    print("All models have been trained and saved to .joblib files.")
 
 
 if __name__ == '__main__':
