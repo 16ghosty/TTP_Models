@@ -1,0 +1,11 @@
+10
+1000
+50000
+2500
+100
+Mexico
+USA
+New York
+Import
+pieces
+Electronics

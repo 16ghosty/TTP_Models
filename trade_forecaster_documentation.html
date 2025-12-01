@@ -1,0 +1,57 @@
+<h1 id="trade-forecaster-script-documentation">Trade Forecaster Script
+Documentation</h1>
+<p>This document provides instructions and details for using the
+<code>trade_forecaster.py</code> script.</p>
+<h2 id="inputs-required">1. Inputs Required</h2>
+<p>To run the script, you need to provide the following inputs when
+prompted:</p>
+<ul>
+<li><strong>Country Name:</strong> The name of the country for which you
+want to forecast trade value (e.g., Mexico).</li>
+<li><strong>HTS Code:</strong> The Harmonized Tariff Schedule code for
+the product you want to forecast (e.g., 84072900).</li>
+</ul>
+<h3 id="required-files">Required Files</h3>
+<p>The script requires the following files to be present in the same
+directory:</p>
+<ul>
+<li><code>Cleaned_Final_Tariffs.csv</code>: This file should contain the
+cleaned tariff data.</li>
+<li><code>Trade_data_union.csv</code>: This file should contain the
+trade data.</li>
+</ul>
+<h2 id="features">2. Features</h2>
+<p>The machine learning model uses the following features to predict the
+trade value:</p>
+<ul>
+<li><code>Year</code>: The year of the trade data.</li>
+<li><code>HTS Number</code>: The HTS code of the product.</li>
+<li><code>MFN_Ad_Valorem_Rate</code>: The Most-Favored-Nation ad valorem
+rate.</li>
+<li><code>Special_Ad_Valorem_Rate</code>: The special ad valorem
+rate.</li>
+<li><code>Month</code>: The month of the trade data.</li>
+<li><code>Day</code>: The day of the trade data.</li>
+<li><code>Has_Active_Tariff</code>: A binary indicator of whether the
+tariff is active.</li>
+<li><code>Customs_Value_x_MFN_Rate</code>: An interaction term between
+the customs value and the MFN ad valorem rate.</li>
+<li><code>Customs_Value_x_Special_Rate</code>: An interaction term
+between the customs value and the special ad valorem rate.</li>
+</ul>
+<h2 id="target-variable">3. Target Variable</h2>
+<p>The model is trained to predict the following target variable:</p>
+<ul>
+<li><code>Customs Value</code>: The value of the traded goods.</li>
+</ul>
+<h2 id="output">4. Output</h2>
+<p>The script will output a 5-year forecast of the trade value for the
+specified country and HTS code. The output will be displayed in the
+console, with each year’s forecast presented in a clear format.</p>
+<h3 id="example-output">Example Output:</h3>
+<pre><code>Forecast for HTS code 84072900 in Mexico:
+  Year 2025: $12,345,678.90
+  Year 2026: $13,456,789.01
+  Year 2027: $14,567,890.12
+  Year 2028: $15,678,901.23
+  Year 2029: $16,789,012.34</code></pre>

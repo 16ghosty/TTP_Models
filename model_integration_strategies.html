@@ -1,0 +1,143 @@
+<h1
+id="integrating-trade-route-and-transport-models-3-potential-methods">Integrating
+Trade, Route, and Transport Models: 3 Potential Methods</h1>
+<p>This document outlines three potential methods for combining the
+datasets and models from <code>trade_forecaster.py</code>,
+<code>route_prediction_model.py</code>, and
+<code>transport_method_model.py</code>. Given the high correlation of
+this data in the real world, integrating these models could lead to more
+accurate and holistic predictions.</p>
+<hr />
+<h2
+id="method-1-feature-engineering---using-predictions-as-features">Method
+1: Feature Engineering - Using Predictions as Features</h2>
+<p><strong>Concept:</strong> In this approach, the predictions from the
+route and transport models are used as new features to enhance the trade
+forecasting model. The models are kept separate but are used to enrich
+the data for the final prediction.</p>
+<p><strong>Process:</strong> 1. Train the
+<code>route_prediction_model</code> and
+<code>transport_method_model</code> as usual. 2. For each data point in
+the <code>trade_forecaster</code> dataset, use the corresponding
+features to generate predictions for the route and transport method. 3.
+Add the predicted route and transport method (or their probabilities) as
+new columns (features) to the <code>trade_forecaster</code> dataset. 4.
+Train the <code>trade_forecaster</code> model with these new, enriched
+features.</p>
+<h3 id="pros">Pros:</h3>
+<ul>
+<li><strong>Simplicity:</strong> Relatively easy to implement as it
+doesn’t require major changes to the existing model architectures.</li>
+<li><strong>Improved Accuracy:</strong> The new features can provide
+valuable context to the trade forecaster, potentially improving its
+accuracy.</li>
+<li><strong>Interpretability:</strong> It’s clear how the predictions
+from the other models are influencing the final forecast.</li>
+</ul>
+<h3 id="cons">Cons:</h3>
+<ul>
+<li><strong>Error Propagation:</strong> Errors from the route and
+transport models will be passed on to the trade forecaster, potentially
+compounding.</li>
+<li><strong>Data Requirements:</strong> Requires that the datasets for
+all three models can be aligned, which may require significant data
+preprocessing and merging.</li>
+<li><strong>Computational Cost:</strong> Requires running three separate
+models, which can be computationally expensive.</li>
+</ul>
+<h3 id="requirements">Requirements:</h3>
+<ul>
+<li>A unified dataset that combines the features from all three models,
+aligned on common keys like HTS code and date.</li>
+<li>The ability to run the route and transport models for every data
+point in the trade forecasting dataset.</li>
+</ul>
+<hr />
+<h2 id="method-2-multi-target-prediction-model">Method 2: Multi-Target
+Prediction Model</h2>
+<p><strong>Concept:</strong> This method involves creating a single,
+unified model that can predict all three target variables
+(<code>Customs Value</code>, <code>conRoute</code>, and
+<code>transportMethod</code>) simultaneously.</p>
+<p><strong>Process:</strong> 1. Combine the datasets from all three
+models into a single, comprehensive dataset. 2. Identify a set of
+features that are relevant for predicting all three targets. 3. Choose a
+machine learning algorithm that supports multi-target prediction (e.g.,
+some variations of decision trees, neural networks). 4. Train the
+multi-target model on the unified dataset.</p>
+<h3 id="pros-1">Pros:</h3>
+<ul>
+<li><strong>Holistic View:</strong> The model learns the relationships
+between the three target variables, which can lead to more accurate and
+consistent predictions.</li>
+<li><strong>Efficiency:</strong> A single model is trained and deployed,
+which can be more efficient than managing three separate models.</li>
+<li><strong>Captures Correlations:</strong> Can capture complex
+correlations between the target variables that might be missed by
+separate models.</li>
+</ul>
+<h3 id="cons-1">Cons:</h3>
+<ul>
+<li><strong>Complexity:</strong> More complex to implement, as it
+requires a specialized model and a carefully constructed unified
+dataset.</li>
+<li><strong>Data Unification:</strong> Merging the datasets can be
+challenging and may require significant data cleaning and
+imputation.</li>
+<li><strong>Interpretability:</strong> It can be more difficult to
+interpret the results and understand the influence of individual
+features on each target.</li>
+</ul>
+<h3 id="requirements-1">Requirements:</h3>
+<ul>
+<li>A machine learning library that supports multi-target regression and
+classification (e.g., scikit-learn’s <code>MultiOutputClassifier</code>
+and <code>MultiOutputRegressor</code>, or a custom neural network in
+TensorFlow/PyTorch).</li>
+<li>A unified dataset with all features and target variables.</li>
+</ul>
+<hr />
+<h2 id="method-3-chained-predictions-sequential-modeling">Method 3:
+Chained Predictions / Sequential Modeling</h2>
+<p><strong>Concept:</strong> This method creates a sequence of models
+where the output of one model is used as an input for the next, creating
+a “chain” of predictions. This assumes a causal or logical flow between
+the predictions.</p>
+<p><strong>Process:</strong> 1. Define a logical sequence for the
+predictions. For example: a. First, predict the
+<code>transportMethod</code>. b. Then, use the predicted
+<code>transportMethod</code> as a feature to predict the
+<code>conRoute</code>. c. Finally, use the predicted
+<code>transportMethod</code> and <code>conRoute</code> as features to
+predict the <code>Customs Value</code>. 2. Train each model in the
+sequence, using the predictions from the previous model as features for
+the next.</p>
+<h3 id="pros-2">Pros:</h3>
+<ul>
+<li><strong>Logical Flow:</strong> Can model a logical or causal
+relationship between the variables, which can be a powerful approach if
+the assumption holds true.</li>
+<li><strong>Flexibility:</strong> Allows for different model types to be
+used at each step in the chain.</li>
+<li><strong>Improved Accuracy:</strong> Can improve the accuracy of
+later models in the chain by providing them with more context.</li>
+</ul>
+<h3 id="cons-2">Cons:</h3>
+<ul>
+<li><strong>Error Propagation:</strong> Similar to Method 1, errors from
+earlier models in the chain will be passed on to later models.</li>
+<li><strong>Assumes Causality:</strong> The success of this method
+depends on the assumption of a causal relationship between the
+variables. If the assumption is wrong, the model may not perform
+well.</li>
+<li><strong>Training Complexity:</strong> The models need to be trained
+in a specific order, which can make the training process more
+complex.</li>
+</ul>
+<h3 id="requirements-2">Requirements:</h3>
+<ul>
+<li>A clear understanding of the relationships between the variables to
+define the sequence of the chain.</li>
+<li>The ability to pass the predictions from one model to the next as
+features.</li>
+</ul>

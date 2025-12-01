@@ -1,0 +1,88 @@
+<h1 id="route-prediction-model-script-documentation">Route Prediction
+Model Script Documentation</h1>
+<p>This document provides instructions and details for using the
+<code>route_prediction_model.py</code> script.</p>
+<h2 id="description">1. Description</h2>
+<p>The <code>route_prediction_model.py</code> script trains a machine
+learning model to predict the top 3 most likely shipping routes for a
+given shipment. The script first attempts to load a pre-trained model.
+If a model is not found, it trains a new one using the
+<code>panjiva_processed.xlsx</code> dataset and saves it for future
+use.</p>
+<p>Once the model is ready, the script prompts the user to enter
+shipment details, and then outputs the top 3 predicted routes with their
+corresponding probabilities.</p>
+<h2 id="inputs">2. Inputs</h2>
+<h3 id="required-file">Required File</h3>
+<p>The script requires the following file to be present in the same
+directory:</p>
+<ul>
+<li><code>panjiva_processed.xlsx</code>: This file should contain the
+processed Panjiva trade data.</li>
+</ul>
+<h3 id="user-provided-inputs">User-Provided Inputs</h3>
+<p>When you run the script, you will be prompted to enter the following
+information:</p>
+<ul>
+<li><strong>Volume (TEU):</strong> The volume of the shipment in
+Twenty-foot Equivalent Units.</li>
+<li><strong>Gross Weight (Kg):</strong> The gross weight of the shipment
+in kilograms.</li>
+<li><strong>Shipment Value (MXN):</strong> The value of the shipment in
+Mexican Pesos.</li>
+<li><strong>Value of Goods (CIF USD):</strong> The Cost, Insurance, and
+Freight (CIF) value of the goods in US Dollars.</li>
+<li><strong>Shipment Quantity:</strong> The quantity of goods in the
+shipment.</li>
+<li><strong>Shipper Name:</strong> The name of the shipper.</li>
+<li><strong>Shipper Country:</strong> The country of the shipper.</li>
+<li><strong>Port of Lading:</strong> The port where the goods were
+loaded.</li>
+<li><strong>Customs Regime:</strong> The customs regime under which the
+goods are being imported/exported.</li>
+<li><strong>Description of Goods Shipped:</strong> A description of the
+goods shipped.</li>
+</ul>
+<h2 id="features">3. Features</h2>
+<p>The model uses a combination of numerical and categorical features to
+make predictions:</p>
+<h3 id="numerical-features">Numerical Features:</h3>
+<ul>
+<li><code>volumeTEU</code></li>
+<li><code>grossWeightKg</code></li>
+<li><code>shpmtValueMXN</code></li>
+<li><code>valueOfGoodsItemCIFUSD</code></li>
+<li><code>shpmtQuantity</code></li>
+</ul>
+<h3 id="categorical-features">Categorical Features:</h3>
+<ul>
+<li><code>shpName</code></li>
+<li><code>shpCountry</code></li>
+<li><code>portOfLading</code></li>
+<li><code>customsRegime</code></li>
+<li><code>goodsShipped</code></li>
+</ul>
+<h2 id="target-variable">4. Target Variable</h2>
+<p>The model is trained to predict the following target variable:</p>
+<ul>
+<li><code>conRoute</code>: The route taken by the consignment.</li>
+</ul>
+<h2 id="output">5. Output</h2>
+<p>The script will output the top 3 predicted routes and their
+probabilities.</p>
+<h3 id="example-output">Example Output:</h3>
+<pre><code>--- Top 3 Predicted Routes ---
+Route: Park Avenue, Probability: 0.25
+Route: Curtis Bridge Road, Probability: 0.17
+Route: South 28th Street, Probability: 0.12</code></pre>
+<h2 id="how-to-run-the-script">6. How to Run the Script</h2>
+<ol type="1">
+<li><p>Make sure you have the required file
+(<code>panjiva_processed.xlsx</code>) in the same directory as the
+script.</p></li>
+<li><p>Open your terminal or command prompt.</p></li>
+<li><p>Navigate to the directory where the script is located.</p></li>
+<li><p>Run the script using the following command:</p>
+<pre><code>python route_prediction_model.py</code></pre></li>
+<li><p>Enter the required information when prompted.</p></li>
+</ol>
