@@ -1,3 +1,4 @@
+# Import necessary libraries
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
@@ -11,30 +12,26 @@ from imblearn.pipeline import Pipeline as ImbPipeline
 import joblib
 import numpy as np
 
-def train_transport_method_model():
+# Import the data preparation function from our new script
+from prepare_data import prepare_data
+
+def train_transport_method_model(df, numerical_features, categorical_features, target_column='transportMethod', model_filename='transport_method_model.joblib'):
     """
-    Loads the Panjiva dataset, preprocesses it, and trains a model
-    to predict the transportMethod.
+    Preprocesses the input DataFrame and trains a model to predict the transportMethod.
+
+    Args:
+        df (pd.DataFrame): The input DataFrame containing the combined shipment and tariff data.
+        numerical_features (list): List of numerical feature column names.
+        categorical_features (list): List of categorical feature column names.
+        target_column (str): The name of the target variable column.
+        model_filename (str): The filename to save the trained model to.
+
+    Returns:
+        A trained scikit-learn pipeline model.
     """
-    model_filename = 'transport_method_model.joblib'
-    try:
-        model_pipeline = joblib.load(model_filename)
-        print("Loaded trained model from file.")
-        return model_pipeline
-    except FileNotFoundError:
-        print("Trained model not found. Training a new model...")
-        
-    print("Loading and preprocessing data for transport method model...")
-    
-    try:
-        df = pd.read_excel("panjiva_processed.xlsx")
-    except FileNotFoundError:
-        print("Error: panjiva_processed.xlsx not found.")
-        print("Please ensure the processed Excel file is in the same directory.")
-        return None
+    print("--- Training Transport Method Model ---")
 
     # --- Basic Cleaning from EDA ---
-    # Drop columns with 100% missing values found in EDA
     cols_to_drop_initial = [
         'conCity', 'standardTaxPayment1ValueMXN', 'exciseTaxValueMXN', 
         'standardTaxPayment2ValueMXN', 'valueAddedTaxRate', 'valueAddedTax1ValueMXN',
@@ -45,23 +42,11 @@ def train_transport_method_model():
     df.drop(columns=cols_to_drop_initial, inplace=True, errors='ignore')
 
     # Define target and features
-    target = 'transportMethod'
-    
-    # Drop rows where target is missing
-    df.dropna(subset=[target], inplace=True)
+    df.dropna(subset=[target_column], inplace=True)
 
-    numerical_features = [
-        'volumeTEU', 'grossWeightKg', 'shpmtValueMXN', 
-        'valueOfGoodsItemCIFUSD', 'shpmtQuantity'
-    ]
-    categorical_features = [
-        'conCountry', 'shpCountry', 'portOfLading', 'customsRegime', 
-        'shpmtUnit', 'goodsShipped'
-    ]
-    
     features = numerical_features + categorical_features
     X = df[features]
-    y = df[target]
+    y = df[target_column]
 
     print(f"Dataset shape: {X.shape}")
     print(f"Target class distribution before sampling:\n{y.value_counts()}")
@@ -90,7 +75,6 @@ def train_transport_method_model():
     )
 
     # --- Model Training Pipeline with Sampler ---
-    # Note: The sampler is correctly placed to only act on the training data
     model_pipeline = ImbPipeline(steps=[
         ('preprocessor', preprocessor),
         ('sampler', RandomOverSampler(random_state=42)),
@@ -105,7 +89,7 @@ def train_transport_method_model():
     y_pred = model_pipeline.predict(X_test)
 
     print("\nClassification Report:")
-    print(classification_report(y_test, y_pred))
+    print(classification_report(y_test, y_pred, zero_division=0))
     
     # Save the trained model
     joblib.dump(model_pipeline, model_filename)
@@ -113,67 +97,48 @@ def train_transport_method_model():
 
     return model_pipeline
 
-def get_user_input():
-    """Gets user input for the features required for prediction."""
-    print("\nPlease enter the following details for prediction:")
-    
-    numerical_features = {
-        'volumeTEU': 'Volume (TEU)',
-        'grossWeightKg': 'Gross Weight (Kg)',
-        'shpmtValueMXN': 'Shipment Value (MXN)',
-        'valueOfGoodsItemCIFUSD': 'Value of Goods (CIF USD)',
-        'shpmtQuantity': 'Shipment Quantity'
-    }
-    
-    categorical_features = {
-        'conCountry': 'Consignee Country',
-        'shpCountry': 'Shipper Country',
-        'portOfLading': 'Port of Lading',
-        'customsRegime': 'Customs Regime',
-        'shpmtUnit': 'Shipment Unit',
-        'goodsShipped': 'Description of Goods Shipped'
-    }
-    
-    input_data = {}
-    for feature, description in numerical_features.items():
-        while True:
-            try:
-                value = float(input(f"Enter {description}: "))
-                input_data[feature] = value
-                break
-            except ValueError:
-                print("Invalid input. Please enter a number.")
-
-    for feature, description in categorical_features.items():
-        input_data[feature] = input(f"Enter {description}: ")
-        
-    return pd.DataFrame([input_data])
-
-def predict_top_transport_methods(model, user_input):
-    """Predicts the top 3 transport methods and their probabilities."""
-    probabilities = model.predict_proba(user_input)
-    top_3_indices = np.argsort(probabilities[0])[-3:][::-1]
-    
-    top_3_methods = model.classes_[top_3_indices]
-    top_3_probabilities = probabilities[0][top_3_indices]
-    
-    return top_3_methods, top_3_probabilities
-
 if __name__ == '__main__':
-    # To run this model, you might need to install the following libraries:
-    # pip install pandas openpyxl scikit-learn imbalanced-learn joblib
+    # This block is for testing the refactored function independently.
+    # To run this, you might need to install the following libraries:
+    # .venv/bin/pip install pandas openpyxl scikit-learn imbalanced-learn joblib
+
+    print("--- Starting Test Run for transport_method_model.py ---")
     
-    # Train or load the model
-    model = train_transport_method_model()
-    
-    if model:
-        # Get user input
-        user_input = get_user_input()
+    # 1. Load data using the prepare_data script
+    enriched_df = prepare_data()
+
+    if enriched_df is not None:
+        # 2. Define features for the model
+        # Including a new tariff feature
+        numerical_features = [
+            'volumeTEU', 
+            'grossWeightKg',
+            'shpmtValueMXN',
+            'valueOfGoodsItemCIFUSD',
+            'shpmtQuantity',
+            'mfn_ad_val_rate'  # <-- New tariff feature added
+        ]
         
-        # Predict top 3 transport methods
-        methods, probabilities = predict_top_transport_methods(model, user_input)
-        
-        # Display the results
-        print("\n--- Top 3 Predicted Transport Methods ---")
-        for method, prob in zip(methods, probabilities):
-            print(f"Method: {method}, Probability: {prob:.2f}")
+        categorical_features = [
+            'conCountry',
+            'shpCountry',
+            'portOfLading',
+            'customsRegime',
+            'shpmtUnit',
+            'goodsShipped'
+        ]
+
+        # 3. Train the model using the refactored function
+        trained_model = train_transport_method_model(
+            df=enriched_df,
+            numerical_features=numerical_features,
+            categorical_features=categorical_features,
+            target_column='transportMethod'
+        )
+
+        if trained_model:
+            print("\n--- Test Run Successful: Model training complete. ---")
+        else:
+            print("\n--- Test Run Failed: Model training did not complete successfully. ---")
+    else:
+        print("\n--- Test Run Failed: Data preparation failed. ---")
