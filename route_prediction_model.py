@@ -1,3 +1,4 @@
+# Import necessary libraries
 import pandas as pd
 from sklearn.model_selection import train_test_split
 from sklearn.ensemble import RandomForestClassifier
@@ -11,29 +12,28 @@ from imblearn.pipeline import Pipeline as ImbPipeline
 import joblib
 import numpy as np
 
-def train_route_prediction_model(min_class_frequency=5):
-    """
-    Loads the Panjiva dataset, preprocesses it, and trains a model
-    to predict the conRoute.
-    """
-    model_filename = 'route_prediction_model.joblib'
-    try:
-        model_pipeline = joblib.load(model_filename)
-        print("Loaded trained model from file.")
-        return model_pipeline
-    except FileNotFoundError:
-        print("Trained model not found. Training a new model...")
+# Import the data preparation function from our new script
+from prepare_data import prepare_data
 
-    print("Loading and preprocessing data for route prediction model...")
-    
-    try:
-        df = pd.read_excel("panjiva_processed.xlsx")
-    except FileNotFoundError:
-        print("Error: panjiva_processed.xlsx not found.")
-        print("Please ensure the processed Excel file is in the same directory.")
-        return None
+def train_route_prediction_model(df, numerical_features, categorical_features, target_column='conRoute', model_filename='route_prediction_model.joblib', min_class_frequency=5):
+    """
+    Preprocesses the input DataFrame and trains a model to predict the conRoute.
+
+    Args:
+        df (pd.DataFrame): The input DataFrame containing the combined shipment and tariff data.
+        numerical_features (list): List of numerical feature column names.
+        categorical_features (list): List of categorical feature column names.
+        target_column (str): The name of the target variable column.
+        model_filename (str): The filename to save the trained model to.
+        min_class_frequency (int): The minimum number of times a class must appear to be included in training.
+
+    Returns:
+        A trained scikit-learn pipeline model.
+    """
+    print("--- Training Route Prediction Model ---")
 
     # --- Basic Cleaning from EDA ---
+    # These columns are either low-variance, high-cardinality, or have too many missing values.
     cols_to_drop_initial = [
         'conCity', 'standardTaxPayment1ValueMXN', 'exciseTaxValueMXN', 
         'standardTaxPayment2ValueMXN', 'valueAddedTaxRate', 'valueAddedTax1ValueMXN',
@@ -44,18 +44,16 @@ def train_route_prediction_model(min_class_frequency=5):
     df.drop(columns=cols_to_drop_initial, inplace=True, errors='ignore')
 
     # --- Feature and Target Specific Cleaning ---
-    target = 'conRoute'
-
-    # Define leaky features to remove
+    # Define leaky features to remove (they are too similar to the target or give away the answer)
     leaky_features = ['conFullAddress', 'conOriginalFormat', 'conName', 'conRegistrationNumber']
     df.drop(columns=leaky_features, inplace=True, errors='ignore')
 
-    # Drop rows where target is missing (a large portion of the data)
-    df.dropna(subset=[target], inplace=True)
+    # Drop rows where target is missing
+    df.dropna(subset=[target_column], inplace=True)
 
     # --- High Cardinality and Imbalance Handling ---
     # Keep only classes (routes) that appear at least a few times
-    class_counts = df[target].value_counts()
+    class_counts = df[target_column].value_counts()
     routes_to_keep = class_counts[class_counts >= min_class_frequency].index
     
     if len(routes_to_keep) < 2:
@@ -63,19 +61,11 @@ def train_route_prediction_model(min_class_frequency=5):
         print("Try lowering the min_class_frequency.")
         return None
         
-    df_filtered = df[df[target].isin(routes_to_keep)]
-    
-    numerical_features = [
-        'volumeTEU', 'grossWeightKg', 'shpmtValueMXN', 
-        'valueOfGoodsItemCIFUSD', 'shpmtQuantity'
-    ]
-    categorical_features = [
-        'shpName', 'shpCountry', 'portOfLading', 'customsRegime', 'goodsShipped'
-    ]
+    df_filtered = df[df[target_column].isin(routes_to_keep)]
     
     features = numerical_features + categorical_features
     X = df_filtered[features]
-    y = df_filtered[target]
+    y = df_filtered[target_column]
 
     print(f"Dataset shape after filtering: {X.shape}")
     print(f"Number of unique routes to predict: {len(routes_to_keep)}")
@@ -104,6 +94,7 @@ def train_route_prediction_model(min_class_frequency=5):
     )
 
     # --- Model Training Pipeline with Sampler ---
+    # Using ImbPipeline to include a sampler in the pipeline correctly
     model_pipeline = ImbPipeline(steps=[
         ('preprocessor', preprocessor),
         ('sampler', RandomOverSampler(random_state=42)),
@@ -127,66 +118,50 @@ def train_route_prediction_model(min_class_frequency=5):
 
     return model_pipeline
 
-def get_user_input():
-    """Gets user input for the features required for prediction."""
-    print("\nPlease enter the following details for prediction:")
-    
-    numerical_features = {
-        'volumeTEU': 'Volume (TEU)',
-        'grossWeightKg': 'Gross Weight (Kg)',
-        'shpmtValueMXN': 'Shipment Value (MXN)',
-        'valueOfGoodsItemCIFUSD': 'Value of Goods (CIF USD)',
-        'shpmtQuantity': 'Shipment Quantity'
-    }
-    
-    categorical_features = {
-        'shpName': 'Shipper Name',
-        'shpCountry': 'Shipper Country',
-        'portOfLading': 'Port of Lading',
-        'customsRegime': 'Customs Regime',
-        'goodsShipped': 'Description of Goods Shipped'
-    }
-    
-    input_data = {}
-    for feature, description in numerical_features.items():
-        while True:
-            try:
-                value = float(input(f"Enter {description}: "))
-                input_data[feature] = value
-                break
-            except ValueError:
-                print("Invalid input. Please enter a number.")
-
-    for feature, description in categorical_features.items():
-        input_data[feature] = input(f"Enter {description}: ")
-        
-    return pd.DataFrame([input_data])
-
-def predict_top_routes(model, user_input):
-    """Predicts the top 3 routes and their probabilities."""
-    probabilities = model.predict_proba(user_input)
-    top_3_indices = np.argsort(probabilities[0])[-3:][::-1]
-    
-    top_3_routes = model.classes_[top_3_indices]
-    top_3_probabilities = probabilities[0][top_3_indices]
-    
-    return top_3_routes, top_3_probabilities
 
 if __name__ == '__main__':
-    # To run this model, you might need to install the following libraries:
-    # pip install pandas openpyxl scikit-learn imbalanced-learn joblib
+    # This block is for testing the refactored function independently.
+    # To run this, you might need to install the following libraries:
+    # .venv/bin/pip install pandas openpyxl scikit-learn imbalanced-learn joblib
     
-    # Train or load the model
-    model = train_route_prediction_model(min_class_frequency=5)
+    print("--- Starting Test Run for route_prediction_model.py ---")
     
-    if model:
-        # Get user input
-        user_input = get_user_input()
+    # 1. Load data using the prepare_data script
+    # This ensures we are using the same data basis as the final pipeline
+    enriched_df = prepare_data()
+
+    if enriched_df is not None:
+        # 2. Define features for the model
+        # Including a new tariff feature
+        numerical_features = [
+            'volumeTEU', 
+            'grossWeightKg', 
+            'shpmtValueMXN', 
+            'valueOfGoodsItemCIFUSD',
+            'shpmtQuantity',
+            'mfn_ad_val_rate'  # <-- New tariff feature added
+        ]
         
-        # Predict top 3 routes
-        routes, probabilities = predict_top_routes(model, user_input)
-        
-        # Display the results
-        print("\n--- Top 3 Predicted Routes ---")
-        for route, prob in zip(routes, probabilities):
-            print(f"Route: {route}, Probability: {prob:.2f}")
+        categorical_features = [
+            'shpName', 
+            'shpCountry', 
+            'portOfLading', 
+            'customsRegime',
+            'goodsShipped'
+        ]
+
+        # 3. Train the model using the refactored function
+        trained_model = train_route_prediction_model(
+            df=enriched_df,
+            numerical_features=numerical_features,
+            categorical_features=categorical_features,
+            target_column='conRoute',
+            min_class_frequency=5 # Adjust as needed
+        )
+
+        if trained_model:
+            print("\n--- Test Run Successful: Model training complete. ---")
+        else:
+            print("\n--- Test Run Failed: Model training did not complete successfully. ---")
+    else:
+        print("\n--- Test Run Failed: Data preparation failed. ---")
